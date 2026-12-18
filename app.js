@@ -1,6 +1,6 @@
 'use strict';
 /* Report da Qualidade – Ápia | app 100% no navegador (offline). Dados ficam no celular (IndexedDB). */
-const APP_VERSAO = '1.1.0';
+const APP_VERSAO = '1.1.1';
 const $ = s => document.querySelector(s);
 const AZ1 = '#0881DD', AZ2 = '#065087', AZ3 = '#0D66AD', LOGOAZ = '#00457B', NAVY = '#0A3A66', BG = '#E7EDF2';
 let CFG = null, PERFIL = null, REL = null, FOTOS = [], MAXP = 6, ULT = null, LB = { i: 0, url: null };
@@ -63,14 +63,15 @@ function montarPerfil() {
   if (PERFIL && CFG.tecnicos.some(t => t.nome === PERFIL.tec)) st.value = PERFIL.tec; else if (!CFG.tecnicos.length) st.value = NOVO;
   if (PERFIL && frenteDe(PERFIL.frente)) sf.value = PERFIL.frente; else if (!CFG.frentes.length) sf.value = NOVO;
   const atualiza = async () => {
-    $('#p-tec-novo').hidden = st.value !== NOVO; $('#p-frente-novo').hidden = sf.value !== NOVO;
-    const c = sf.value === NOVO ? 0 : await dbGet('meta', 'cont_' + sf.value); $('#p-cont').value = c || 0;
+        const c = sf.value === NOVO || !sf.value ? 0 : await dbGet('meta', 'cont_' + sf.value); $('#p-cont').value = c || 0;
   };
   st.onchange = atualiza; sf.onchange = atualiza; atualiza();
   $('#p-versao').textContent = 'Versão do app: ' + APP_VERSAO;
 }
 async function salvarPerfil() {
   let tec = $('#p-tec').value, frente = $('#p-frente').value;
+  if ($('#p-tec-nome').value.trim()) tec = NOVO; if ($('#p-fr-sigla').value.trim() || $('#p-fr-nome').value.trim()) frente = NOVO;
+  if (!CFG.tecnicos.length && tec !== NOVO) tec = NOVO;
   const L = (await dbGet('meta', 'lista')) || { tecnicos: [], frentes: [] };
   if (tec === NOVO) {
     tec = $('#p-tec-nome').value.trim().replace(/\s+/g, ' '); if (!tec) { toast('Digite o nome do técnico.'); return; }
@@ -90,7 +91,7 @@ async function salvarPerfil() {
     if (n < atual && !confirm(`O contador desta frente já está em ${atual}. Diminuir para ${n} pode repetir códigos. Continuar?`)) { $('#p-cont').value = atual; }
     else await dbPut('meta', n, 'cont_' + frente);
   }
-  montarPerfil(); toast('Perfil salvo.'); await novoRelatorio(true); ir('form');
+  montarPerfil(); ['p-tec-nome','p-fr-sigla','p-fr-nome','p-fr-obra'].forEach(i => $('#' + i).value = ''); toast('Perfil salvo.'); await novoRelatorio(true); ir('form');
 }
 
 /* ------------------------------------------------------------------ navegação */
@@ -543,7 +544,7 @@ async function iniciar() {
     if (r) await abrirRelatorio(r.uuid); else await novoRelatorio(true);
     ir('form');
   }
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => { });
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) { navigator.serviceWorker.register('sw.js').catch(() => { }); let rec = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (rec || !navigator.serviceWorker.controller) return; rec = true; if (!$('#v-final') || $('#v-final').hidden) location.reload(); }); }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
 }
 iniciar();

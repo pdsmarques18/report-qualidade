@@ -1,5 +1,5 @@
 // Service worker: deixa o app funcionar offline. Aumente VERSAO a cada publicação para os celulares atualizarem.
-const VERSAO = "v1.0.0";
+const VERSAO = "v1.1.1";
 const CACHE = "report-qualidade-" + VERSAO;
 const ARQUIVOS = [
   "./", "./index.html", "./style.css", "./app.js", "./manifest.json", "./config.json",
@@ -7,7 +7,7 @@ const ARQUIVOS = [
   "./fonts/FiraSans-Regular.ttf", "./fonts/FiraSans-SemiBold.ttf", "./fonts/FiraSans-Bold.ttf", "./fonts/FiraSans-ExtraBold.ttf",
   "./fonts/FiraSans-BoldItalic.ttf", "./fonts/FiraSans-ExtraBoldItalic.ttf", "./fonts/FiraSans-Italic.ttf"
 ];
-self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting())); });
+self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => Promise.all(ARQUIVOS.map(u => fetch(u, { cache: 'reload' }).then(r => { if (!r.ok) throw new Error(u); return c.put(u, r); })))).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("report-qualidade-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
