@@ -1,6 +1,6 @@
 'use strict';
 /* Report da Qualidade – Ápia | app 100% no navegador (offline). Dados ficam no celular (IndexedDB). */
-const APP_VERSAO = '1.0.0';
+const APP_VERSAO = '1.1.0';
 const $ = s => document.querySelector(s);
 const AZ1 = '#0881DD', AZ2 = '#065087', AZ3 = '#0D66AD', LOGOAZ = '#00457B', NAVY = '#0A3A66', BG = '#E7EDF2';
 let CFG = null, PERFIL = null, REL = null, FOTOS = [], MAXP = 6, ULT = null, LB = { i: 0, url: null };
@@ -46,34 +46,51 @@ async function carregarConfig() {
   $('#max-post').textContent = MAXP; $('#max-post2').textContent = MAXP;
 }
 const frenteDe = sigla => CFG.frentes.find(f => f.sigla === sigla);
-function frentesDoTecnico(nome) {
-  const t = CFG.tecnicos.find(x => x.nome === nome);
-  const sig = t && t.frentes && t.frentes.length ? t.frentes : CFG.frentes.map(f => f.sigla);
-  return sig.map(frenteDe).filter(Boolean);
+const frentesDoTecnico = () => CFG.frentes;
+/* listas lembradas neste celular (técnicos e frentes adicionados pelo usuário), somadas às do config.json */
+async function mesclarListas() {
+  const L = (await dbGet('meta', 'lista')) || { tecnicos: [], frentes: [] };
+  CFG.tecnicos = CFG.tecnicos || []; CFG.frentes = CFG.frentes || [];
+  L.tecnicos.forEach(n => { if (!CFG.tecnicos.some(t => t.nome === n)) CFG.tecnicos.push({ nome: n }); });
+  L.frentes.forEach(f => { if (!CFG.frentes.some(x => x.sigla === f.sigla)) CFG.frentes.push(f); });
+  return L;
 }
+const NOVO = '__novo__';
 function montarPerfil() {
-  const st = $('#p-tec'); st.innerHTML = '';
-  CFG.tecnicos.forEach(t => st.add(new Option(t.nome, t.nome)));
-  if (PERFIL) st.value = PERFIL.tec;
-  const atualizaFrentes = async () => {
-    const sf = $('#p-frente'); sf.innerHTML = '';
-    frentesDoTecnico(st.value).forEach(f => sf.add(new Option(`${f.sigla} – ${f.nome}`, f.sigla)));
-    if (PERFIL && frentesDoTecnico(st.value).some(f => f.sigla === PERFIL.frente)) sf.value = PERFIL.frente;
-    const c = await dbGet('meta', 'cont_' + sf.value); $('#p-cont').value = c || 0;
+  const st = $('#p-tec'), sf = $('#p-frente'); st.innerHTML = ''; sf.innerHTML = '';
+  CFG.tecnicos.forEach(t => st.add(new Option(t.nome, t.nome))); st.add(new Option('➕ Adicionar outro técnico…', NOVO));
+  CFG.frentes.forEach(f => sf.add(new Option(`${f.sigla} – ${f.nome}`, f.sigla))); sf.add(new Option('➕ Adicionar outra frente…', NOVO));
+  if (PERFIL && CFG.tecnicos.some(t => t.nome === PERFIL.tec)) st.value = PERFIL.tec; else if (!CFG.tecnicos.length) st.value = NOVO;
+  if (PERFIL && frenteDe(PERFIL.frente)) sf.value = PERFIL.frente; else if (!CFG.frentes.length) sf.value = NOVO;
+  const atualiza = async () => {
+    $('#p-tec-novo').hidden = st.value !== NOVO; $('#p-frente-novo').hidden = sf.value !== NOVO;
+    const c = sf.value === NOVO ? 0 : await dbGet('meta', 'cont_' + sf.value); $('#p-cont').value = c || 0;
   };
-  st.onchange = atualizaFrentes; $('#p-frente').onchange = async () => { const c = await dbGet('meta', 'cont_' + $('#p-frente').value); $('#p-cont').value = c || 0; };
-  atualizaFrentes();
+  st.onchange = atualiza; sf.onchange = atualiza; atualiza();
   $('#p-versao').textContent = 'Versão do app: ' + APP_VERSAO;
 }
 async function salvarPerfil() {
-  const tec = $('#p-tec').value, frente = $('#p-frente').value; if (!tec || !frente) { toast('Escolha o técnico e a frente.'); return; }
+  let tec = $('#p-tec').value, frente = $('#p-frente').value;
+  const L = (await dbGet('meta', 'lista')) || { tecnicos: [], frentes: [] };
+  if (tec === NOVO) {
+    tec = $('#p-tec-nome').value.trim().replace(/\s+/g, ' '); if (!tec) { toast('Digite o nome do técnico.'); return; }
+    if (!L.tecnicos.includes(tec)) L.tecnicos.push(tec);
+  }
+  if (frente === NOVO) {
+    const sg = $('#p-fr-sigla').value.trim().toUpperCase().replace(/[^A-Z]/g, ''), nm = $('#p-fr-nome').value.trim(), ob = $('#p-fr-obra').value.trim() || '-';
+    if (sg.length < 2 || !nm) { toast('Informe a sigla (2 a 4 letras) e o nome da frente.'); return; }
+    if (frenteDe(sg) && frenteDe(sg).nome !== nm) { toast(`A sigla ${sg} já é de “${frenteDe(sg).nome}”. Use outra sigla.`, 4500); return; }
+    if (!L.frentes.some(f => f.sigla === sg) && !frenteDe(sg)) L.frentes.push({ sigla: sg, nome: nm, obra: ob, secoes: [] });
+    frente = sg;
+  }
+  await dbPut('meta', L, 'lista'); await mesclarListas();
   PERFIL = { tec, frente }; await dbPut('meta', PERFIL, 'perfil');
   const n = parseInt($('#p-cont').value || '0', 10); const atual = (await dbGet('meta', 'cont_' + frente)) || 0;
   if (n !== atual) {
     if (n < atual && !confirm(`O contador desta frente já está em ${atual}. Diminuir para ${n} pode repetir códigos. Continuar?`)) { $('#p-cont').value = atual; }
     else await dbPut('meta', n, 'cont_' + frente);
   }
-  toast('Perfil salvo.'); await novoRelatorio(true); ir('form');
+  montarPerfil(); toast('Perfil salvo.'); await novoRelatorio(true); ir('form');
 }
 
 /* ------------------------------------------------------------------ navegação */
@@ -98,7 +115,7 @@ async function novoRelatorio(silencioso) {
 }
 function preencherFrentes() {
   const sf = $('#f-frente'); sf.innerHTML = '';
-  frentesDoTecnico(PERFIL ? PERFIL.tec : '').forEach(f => sf.add(new Option(`${f.sigla} – ${f.nome}`, f.sigla)));
+  frentesDoTecnico().forEach(f => sf.add(new Option(`${f.sigla} – ${f.nome}`, f.sigla)));
 }
 function preencher() {
   preencherFrentes();
@@ -502,7 +519,7 @@ async function abrirRelatorio(id) {
 
 /* ------------------------------------------------------------------ início */
 async function iniciar() {
-  await carregarConfig(); PERFIL = await dbGet('meta', 'perfil');
+  await carregarConfig(); await mesclarListas(); PERFIL = await dbGet('meta', 'perfil');
   document.querySelectorAll('#abas button').forEach(b => b.onclick = () => { if (b.dataset.v === 'form' && !PERFIL) { toast('Defina o perfil primeiro.'); return ir('perfil'); } salvarAgora(); ir(b.dataset.v); });
   $('#p-salvar').onclick = salvarPerfil;
   ['f-frente', 'f-turno', 'f-data', 'f-equipe', 'f-ativ', 'f-nc-titulo', 'f-nc-fato', 'f-nc-trat', 'f-nc-ok'].forEach(i => $('#' + i).addEventListener('input', () => { if (i === 'f-ativ') verAtiv(); agendarSalvar(); }));

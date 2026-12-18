@@ -1,15 +1,7 @@
 {
-  "versao": 1,
-  "empresa": "Construtora Ápia",
-  "max_fotos_post": 6,
-  "frentes": [
-    { "sigla": "GEL", "nome": "Barragem do Gelado", "obra": "928", "secoes": ["Dique de Sela"] },
-    { "sigla": "RP",  "nome": "Repotenciamento", "obra": "956", "secoes": [] },
-    { "sigla": "MBA", "nome": "Barragem do Azul", "obra": "-", "secoes": [] }
-  ],
-  "tecnicos": [
-    { "nome": "Claudenilson", "frentes": ["GEL"] },
-    { "nome": "Wellyson Rodrigues", "frentes": ["RP"] },
-    { "nome": "Ruan Pablo", "frentes": ["MBA"] }
-  ]
+ "versao": 1,
+ "empresa": "Construtora Ápia",
+ "max_fotos_post": 6,
+ "frentes": [],
+ "tecnicos": []
 }
