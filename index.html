@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#00457B">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="stylesheet" href="style.css">
+<title>Report da Qualidade – Ápia</title>
+</head>
+<body>
+<header class="topo">
+  <img src="assets/logo_apia.png" alt="Ápia" class="logo">
+  <div class="titulo">REPORT DA QUALIDADE</div>
+  <div id="status-rede" class="rede" title="Funciona offline">●</div>
+</header>
+<nav class="abas" id="abas">
+  <button data-v="form" class="ativa">Novo / editar</button>
+  <button data-v="hist">Meus relatórios</button>
+  <button data-v="perfil">Perfil</button>
+</nav>
+
+<main>
+  <!-- PERFIL -->
+  <section id="v-perfil" class="vista" hidden>
+    <h2>Quem é você?</h2>
+    <p class="dica">Escolha seu nome uma vez. Fica salvo neste celular.</p>
+    <label>Técnico de Qualidade
+      <select id="p-tec"></select>
+    </label>
+    <label>Frente padrão
+      <select id="p-frente"></select>
+    </label>
+    <label>Último código já usado nesta frente (número)
+      <input id="p-cont" type="number" inputmode="numeric" min="0" placeholder="0">
+    </label>
+    <p class="dica">Só mexa no número se já houver relatórios anteriores (ex.: último foi GEL_012 → digite 12). O próximo será o 13.</p>
+    <button class="grande" id="p-salvar">Salvar perfil</button>
+    <hr>
+    <p class="dica" id="p-instalar">Dica: no menu do navegador, toque em <b>“Adicionar à tela inicial”</b> para usar como aplicativo, mesmo sem internet.</p>
+    <p class="dica" id="p-versao"></p>
+  </section>
+
+  <!-- FORMULÁRIO -->
+  <section id="v-form" class="vista">
+    <div id="aviso-edicao" class="aviso" hidden></div>
+    <fieldset>
+      <legend>1 · Dados do dia</legend>
+      <div class="linha2">
+        <label>Frente <select id="f-frente"></select></label>
+        <label>Turno <select id="f-turno"><option>Diurno</option><option>Noturno</option></select></label>
+      </div>
+      <div class="linha2">
+        <label>Data do report <input id="f-data" type="date"></label>
+        <label>Técnico <input id="f-tec" type="text" readonly></label>
+      </div>
+      <label>Equipe (uma por linha, opcional)
+        <textarea id="f-equipe" rows="3" placeholder="Engenheiro de Qualidade: Nome&#10;Encarregado: Nome"></textarea>
+      </label>
+    </fieldset>
+
+    <fieldset>
+      <legend>2 · Atividades executadas</legend>
+      <label>Uma atividade por linha <span class="cont" id="c-ativ"></span>
+        <textarea id="f-ativ" rows="9" placeholder="Concretagem da laje da caixa CX-02 (12 m³)&#10;Liberação de camada de filtro na estaca 40+00&#10;# Dique de Sela&#10;Limpeza e regularização da fundação"></textarea>
+      </label>
+      <p class="dica">Linha começando com <b>#</b> vira título de seção (ex.: <b>#Dique de Sela</b>). Linhas com mais de 135 letras são encurtadas no post (o PDF mantém inteiras).</p>
+      <div id="alerta-ativ" class="aviso" hidden></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>3 · Ocorrência / não conformidade</legend>
+      <label class="chk"><input id="f-nc-on" type="checkbox"> Houve ocorrência ou NC neste dia</label>
+      <div id="nc-campos" hidden>
+        <label>Assunto <input id="f-nc-titulo" type="text" placeholder="Ex.: Segregação no concreto da estaca E-14"></label>
+        <label>Fato <textarea id="f-nc-fato" rows="3"></textarea></label>
+        <label>Tratativa <textarea id="f-nc-trat" rows="3"></textarea></label>
+        <label class="chk"><input id="f-nc-ok" type="checkbox"> Tratativa concluída</label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>4 · Fotos</legend>
+      <label class="botao-arq">＋ Adicionar fotos
+        <input id="f-fotos" type="file" accept="image/*" multiple>
+      </label>
+      <p class="dica">Toque na foto para ampliar. Toque na <b>★</b> para usar no post (até <span id="max-post">6</span>). Todas vão para o PDF.</p>
+      <div class="subtit">No post <span id="n-post">0</span>/<span id="max-post2">6</span> <small>(ordem de exibição)</small></div>
+      <div id="faixa-post" class="faixa"></div>
+      <div class="subtit">Todas as fotos <span id="n-fotos">0</span></div>
+      <div id="galeria" class="galeria"></div>
+    </fieldset>
+    <div class="espaco-fixo"></div>
+  </section>
+
+  <!-- HISTÓRICO -->
+  <section id="v-hist" class="vista" hidden>
+    <h2>Meus relatórios neste celular</h2>
+    <button class="grande" id="b-novo">＋ Novo relatório</button><div style="height:12px"></div>
+    <div id="lista-hist"></div>
+  </section>
+
+  <!-- RESULTADO -->
+  <section id="v-final" class="vista" hidden>
+    <h2 id="fin-cod"></h2>
+    <img id="fin-img" alt="Prévia do post" class="previa">
+    <div class="acoes">
+      <button class="grande" id="b-enviar">📤 Enviar ao grupo (post + pacote)</button>
+      <button id="b-env-post">Só o post (imagem)</button>
+      <button id="b-env-pac">Só o pacote (.zip)</button>
+      <button id="b-baixar">Baixar arquivos</button>
+      <button class="sec" id="b-voltar">✏️ Voltar e editar</button>
+      <button class="sec" id="b-novo2">＋ Novo relatório</button>
+    </div>
+    <p class="dica" id="fin-dica"></p>
+  </section>
+</main>
+
+<div id="barra" class="barra-fixa">
+  <button class="grande" id="b-gerar">Gerar post e relatório</button>
+</div>
+
+<!-- LIGHTBOX -->
+<div id="lb" class="lb" hidden>
+  <div class="lb-topo">
+    <span id="lb-info"></span>
+    <button id="lb-fechar" aria-label="Fechar">✕</button>
+  </div>
+  <div class="lb-cena" id="lb-cena"><img id="lb-img" alt=""></div>
+  <div class="lb-base">
+    <button id="lb-ant">‹</button>
+    <button id="lb-star" class="star-btn">☆ Usar no post</button>
+    <button id="lb-prox">›</button>
+  </div>
+  <div class="lb-base2">
+    <label>Categoria
+      <select id="lb-cat"><option value="ativ">Atividades</option><option value="nc">Não conformidade</option><option value="trat">Tratativa</option></select>
+    </label>
+    <button id="lb-del" class="perigo">Excluir foto</button>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+<script src="lib/jspdf.umd.min.js"></script>
+<script src="lib/jszip.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
