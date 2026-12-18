@@ -1,6 +1,6 @@
 'use strict';
 /* Report da Qualidade – Ápia | app 100% no navegador (offline). Dados ficam no celular (IndexedDB). */
-const APP_VERSAO = '1.1.1';
+const APP_VERSAO = '1.1.2';
 const $ = s => document.querySelector(s);
 const AZ1 = '#0881DD', AZ2 = '#065087', AZ3 = '#0D66AD', LOGOAZ = '#00457B', NAVY = '#0A3A66', BG = '#E7EDF2';
 let CFG = null, PERFIL = null, REL = null, FOTOS = [], MAXP = 6, ULT = null, LB = { i: 0, url: null };
@@ -37,6 +37,19 @@ const dbPut = (s, v, k) => tx(s, 'readwrite', o => k === undefined ? o.put(v) : 
 const dbDel = (s, k) => tx(s, 'readwrite', o => o.delete(k));
 const dbAll = s => tx(s, 'readonly', o => o.getAll());
 
+/* fotos: guardadas como ArrayBuffer (mais confiável no iOS) + cópia em memória caso o armazenamento falhe */
+const MEM = new Map();
+async function fotoPut(k, reg) {
+  MEM.set(k, reg);
+  try { await dbPut('fotos', { main: await reg.main.arrayBuffer(), thumb: await reg.thumb.arrayBuffer(), w: reg.w, h: reg.h }, k); return true; }
+  catch (e) { console.error('armazenamento', e); return false; }
+}
+async function fotoGet(k) {
+  if (MEM.has(k)) return MEM.get(k);
+  const r = await dbGet('fotos', k); if (!r) return null;
+  const f = x => x instanceof Blob ? x : new Blob([x], { type: 'image/jpeg' });
+  return { main: f(r.main), thumb: f(r.thumb), w: r.w, h: r.h };
+}
 /* ------------------------------------------------------------------ configuração e perfil */
 async function carregarConfig() {
   try { const r = await fetch('config.json', { cache: 'no-cache' }); CFG = await r.json(); await dbPut('meta', CFG, 'config'); }
@@ -167,10 +180,15 @@ function verAtiv() {
 
 /* ------------------------------------------------------------------ fotos */
 async function decodificar(file) {
-  try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); }
-  catch (e) {
-    return await new Promise((res, rej) => { const u = blobParaURL(file), im = new Image(); im.onload = () => { res(im); }; im.onerror = rej; im.src = u; });
-  }
+  const tent = [];
+  tent.push(async () => await createImageBitmap(file));
+  tent.push(async () => await createImageBitmap(file, { imageOrientation: 'from-image' }));
+  const viaImg = src => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('imagem não decodificou')); im.src = src; });
+  tent.push(async () => { const u = blobParaURL(file); try { return await viaImg(u); } finally { setTimeout(() => URL.revokeObjectURL(u), 20000); } });
+  tent.push(async () => await viaImg(await lerBlobDataURL(file)));
+  let ult = null;
+  for (const t of tent) { try { const r = await t(); if ((r.width || r.naturalWidth) > 0) return r; } catch (e) { ult = e; } }
+  throw ult || new Error('formato não suportado');
 }
 async function redimensionar(src, maxLado, q) {
   const w0 = src.width || src.naturalWidth, h0 = src.height || src.naturalHeight, k = Math.min(1, maxLado / Math.max(w0, h0));
@@ -179,19 +197,26 @@ async function redimensionar(src, maxLado, q) {
   return { blob: await canvasBlob(c, 'image/jpeg', q), w: c.width, h: c.height };
 }
 async function adicionarFotos(files) {
-  files = [...files]; let i = 0;
+  files = [...files]; let i = 0, ok = 0, semArmaz = false; const erros = [];
   for (const f of files) {
-    i++; toast(`Processando foto ${i}/${files.length}…`, 8000);
+    i++; toast(`Processando foto ${i}/${files.length}…`, 15000);
     try {
       const bmp = await decodificar(f);
       const main = await redimensionar(bmp, 1600, 0.85), th = await redimensionar(bmp, 360, 0.72);
       if (bmp.close) bmp.close();
+      if (!main.blob || !th.blob) throw new Error('não consegui gerar a miniatura');
       const id = uuid();
-      await dbPut('fotos', { main: main.blob, thumb: th.blob, w: main.w, h: main.h }, REL.uuid + '/' + id);
-      FOTOS.push({ id, cat: 'ativ', post: 0, thumbUrl: blobParaURL(th.blob), w: main.w, h: main.h });
-    } catch (e) { console.error(e); toast('Não consegui ler uma das fotos.'); }
+      if (!(await fotoPut(REL.uuid + '/' + id, { main: main.blob, thumb: th.blob, w: main.w, h: main.h }))) semArmaz = true;
+      FOTOS.push({ id, cat: 'ativ', post: 0, thumbUrl: blobParaURL(th.blob), w: main.w, h: main.h }); ok++;
+      renderFotos();
+    } catch (e) { console.error(e); erros.push(`${f.name || 'foto'} (${f.type || 'tipo?'}, ${Math.round(f.size / 1024)} KB): ${e.message || e}`); }
   }
-  toast(`${files.length} foto(s) adicionada(s).`); renderFotos(); await salvarAgora();
+  const av = $('#alerta-fotos'); const msgs = [];
+  if (erros.length) msgs.push(`${erros.length} foto(s) não carregaram:\n` + erros.join('\n'));
+  if (semArmaz) msgs.push('Atenção: o celular não deixou guardar as fotos para depois. Gere o relatório sem fechar o app.');
+  av.hidden = !msgs.length; av.textContent = msgs.join('\n');
+  toast(ok ? `${ok} foto(s) adicionada(s).` : 'Nenhuma foto foi carregada. Veja o aviso abaixo do botão.', ok ? 2600 : 6000);
+  renderFotos(); await salvarAgora();
 }
 const postOrdenadas = () => FOTOS.filter(f => f.post > 0).sort((a, b) => a.post - b.post);
 function renumerarPost() { postOrdenadas().forEach((f, k) => f.post = k + 1); }
@@ -230,7 +255,7 @@ function renderFotos() {
 async function abrirLB(i) {
   if (!FOTOS.length) return;
   LB.i = (i + FOTOS.length) % FOTOS.length; const f = FOTOS[LB.i];
-  const reg = await dbGet('fotos', REL.uuid + '/' + f.id);
+  const reg = await fotoGet(REL.uuid + '/' + f.id);
   if (LB.url) URL.revokeObjectURL(LB.url); LB.url = blobParaURL(reg.main);
   $('#lb-img').src = LB.url; $('#lb-cena').classList.remove('zoom'); $('#lb').hidden = false;
   atualizarLB();
@@ -469,7 +494,7 @@ async function gerar() {
     await atribuirCodigo(); await carregarFontes(); REL.versao++;
     const D = montarDados();
     const regs = []; // todas as fotos, em ordem de relatório
-    for (const f of D.fotosOrd) { const r = await dbGet('fotos', REL.uuid + '/' + f.id); regs.push({ id: f.id, cat: f.cat, blob: r.main, w: r.w, h: r.h, dataUrl: await lerBlobDataURL(r.main) }); }
+    for (const f of D.fotosOrd) { const r = await fotoGet(REL.uuid + '/' + f.id); regs.push({ id: f.id, cat: f.cat, blob: r.main, w: r.w, h: r.h, dataUrl: await lerBlobDataURL(r.main) }); }
     const imgsPost = []; for (const f of postOrdenadas()) { const r = regs.find(x => x.id === f.id); imgsPost.push(await createImageBitmap(r.blob)); }
     const png = await gerarPostPNG(D, imgsPost); imgsPost.forEach(b => b.close && b.close());
     const pdf = await gerarPDF(D, regs), leg = legendaTexto(D);
@@ -514,7 +539,7 @@ async function listarHist() {
 }
 async function abrirRelatorio(id) {
   await salvarAgora(); const r = await dbGet('rel', id); if (!r) return; REL = r; FOTOS = [];
-  for (const f of REL.fotos) { const reg = await dbGet('fotos', REL.uuid + '/' + f.id); if (reg) FOTOS.push({ id: f.id, cat: f.cat, post: f.post, thumbUrl: blobParaURL(reg.thumb), w: reg.w, h: reg.h }); }
+  for (const f of REL.fotos) { const reg = await fotoGet(REL.uuid + '/' + f.id); if (reg) FOTOS.push({ id: f.id, cat: f.cat, post: f.post, thumbUrl: blobParaURL(reg.thumb), w: reg.w, h: reg.h }); }
   await dbPut('meta', REL.uuid, 'atual'); preencher(); ir('form');
 }
 

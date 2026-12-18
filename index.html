@@ -91,8 +91,9 @@
     <fieldset>
       <legend>4 · Fotos</legend>
       <label class="botao-arq">＋ Adicionar fotos
-        <input id="f-fotos" type="file" accept="image/*" multiple>
+        <input id="f-fotos" type="file" accept="image/*,.heic,.heif" multiple>
       </label>
+      <div id="alerta-fotos" class="aviso" style="white-space:pre-wrap;word-break:break-all" hidden></div>
       <p class="dica">Toque na foto para ampliar. Toque na <b>★</b> para usar no post (até <span id="max-post">6</span>). Todas vão para o PDF.</p>
       <div class="subtit">No post <span id="n-post">0</span>/<span id="max-post2">6</span> <small>(ordem de exibição)</small></div>
       <div id="faixa-post" class="faixa"></div>

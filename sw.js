@@ -1,5 +1,5 @@
 // Service worker: deixa o app funcionar offline. Aumente VERSAO a cada publicação para os celulares atualizarem.
-const VERSAO = "v1.1.1";
+const VERSAO = "v1.1.2";
 const CACHE = "report-qualidade-" + VERSAO;
 const ARQUIVOS = [
   "./", "./index.html", "./style.css", "./app.js", "./manifest.json", "./config.json",
