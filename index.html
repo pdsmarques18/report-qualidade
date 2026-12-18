@@ -60,10 +60,19 @@
         <label>Turno <select id="f-turno"><option>Diurno</option><option>Noturno</option></select></label>
       </div>
       <div class="linha2">
+        <label>Sub-frente (opcional) <select id="f-sub"></select></label>
+        <label id="f-sub-novo-l" hidden>Nome da sub-frente <input id="f-sub-novo" type="text" placeholder="Ex.: Dique de Sela" autocomplete="off"></label>
+      </div>
+      <div class="linha2">
         <label>Data do report <input id="f-data" type="date"></label>
         <label>Técnico <input id="f-tec" type="text" readonly></label>
       </div>
-      <label>Equipe (uma por linha, opcional)
+      <label>Engenheiro responsável <input id="f-eng" type="text" list="dl-eng" placeholder="Nome" autocomplete="off"></label>
+      <datalist id="dl-eng"></datalist>
+      <label>Encarregado(s) (um por linha)
+        <textarea id="f-enc" rows="2" placeholder="Nome do encarregado"></textarea>
+      </label>
+      <label>Outros da equipe (uma por linha, opcional)
         <textarea id="f-equipe" rows="3" placeholder="Engenheiro de Qualidade: Nome&#10;Encarregado: Nome"></textarea>
       </label>
     </fieldset>
@@ -90,9 +99,16 @@
 
     <fieldset>
       <legend>4 · Fotos</legend>
-      <label class="botao-arq">＋ Adicionar fotos
-        <input id="f-fotos" type="file" accept="image/*,.heic,.heif" multiple>
-      </label>
+      <div class="botoes-foto">
+        <label class="botao-arq">📷 Tirar foto
+          <input id="f-cam" type="file" accept="image/*" capture="environment">
+        </label>
+        <label class="botao-arq sec">＋ Da galeria / arquivos
+          <input id="f-fotos" type="file" accept="image/*,.heic,.heif" multiple>
+        </label>
+      </div>
+      <label class="check"><input type="checkbox" id="f-carimbo-gal"> Carimbar também as fotos da galeria/arquivos (usa a data do arquivo)</label>
+      <p class="dica">Fotos tiradas por aqui recebem logo, frente, data e hora. No computador, você também pode arrastar as fotos para esta área.</p>
       <div id="alerta-fotos" class="aviso" style="white-space:pre-wrap;word-break:break-all" hidden></div>
       <p class="dica">Toque na foto para ampliar. Toque na <b>★</b> para usar no post (até <span id="max-post">6</span>). Todas vão para o PDF.</p>
       <div class="subtit">No post <span id="n-post">0</span>/<span id="max-post2">6</span> <small>(ordem de exibição)</small></div>
@@ -144,6 +160,7 @@
   </div>
   <div class="lb-base2">
     <label>Categoria
+      <input id="lb-leg" type="text" placeholder="Legenda da foto (aparece no PDF)" maxlength="160" autocomplete="off">
       <select id="lb-cat"><option value="ativ">Atividades</option><option value="nc">Não conformidade</option><option value="trat">Tratativa</option></select>
     </label>
     <button id="lb-del" class="perigo">Excluir foto</button>

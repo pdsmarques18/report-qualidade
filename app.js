@@ -1,6 +1,6 @@
 'use strict';
 /* Report da Qualidade – Ápia | app 100% no navegador (offline). Dados ficam no celular (IndexedDB). */
-const APP_VERSAO = '1.1.2';
+const APP_VERSAO = '1.2.0';
 const $ = s => document.querySelector(s);
 const AZ1 = '#0881DD', AZ2 = '#065087', AZ3 = '#0D66AD', LOGOAZ = '#00457B', NAVY = '#0A3A66', BG = '#E7EDF2';
 let CFG = null, PERFIL = null, REL = null, FOTOS = [], MAXP = 6, ULT = null, LB = { i: 0, url: null };
@@ -61,13 +61,15 @@ async function carregarConfig() {
 const frenteDe = sigla => CFG.frentes.find(f => f.sigla === sigla);
 const frentesDoTecnico = () => CFG.frentes;
 /* listas lembradas neste celular (técnicos e frentes adicionados pelo usuário), somadas às do config.json */
+let LISTA = { tecnicos: [], frentes: [], subs: {}, engs: [], encs: [] };
 async function mesclarListas() {
-  const L = (await dbGet('meta', 'lista')) || { tecnicos: [], frentes: [] };
+  const L = (await dbGet('meta', 'lista')) || { tecnicos: [], frentes: [] }; L.subs = L.subs || {}; L.engs = L.engs || []; L.encs = L.encs || []; LISTA = L;
   CFG.tecnicos = CFG.tecnicos || []; CFG.frentes = CFG.frentes || [];
   L.tecnicos.forEach(n => { if (!CFG.tecnicos.some(t => t.nome === n)) CFG.tecnicos.push({ nome: n }); });
   L.frentes.forEach(f => { if (!CFG.frentes.some(x => x.sigla === f.sigla)) CFG.frentes.push(f); });
   return L;
 }
+const subsDe = sig => { const f = frenteDe(sig); const a = [...((f && f.secoes) || []), ...(LISTA.subs[sig] || [])]; return [...new Set(a)]; };
 const NOVO = '__novo__';
 function montarPerfil() {
   const st = $('#p-tec'), sf = $('#p-frente'); st.innerHTML = ''; sf.innerHTML = '';
@@ -119,13 +121,23 @@ function ir(v) {
 /* ------------------------------------------------------------------ relatório em edição */
 function relVazio() {
   const f = PERFIL ? PERFIL.frente : (CFG.frentes[0] || {}).sigla;
-  return { uuid: uuid(), sigla: f, data: hojeISO(), turno: 'Diurno', tecnico: PERFIL ? PERFIL.tec : '', equipe: '', ativ: '', nc: { on: false, titulo: '', fato: '', trat: '', ok: false },
+  return { uuid: uuid(), sigla: f, data: hojeISO(), turno: 'Diurno', tecnico: PERFIL ? PERFIL.tec : '', equipe: '', sub: '', eng: '', enc: '', ativ: '', nc: { on: false, titulo: '', fato: '', trat: '', ok: false },
     fotos: [], cod: '', versao: 0, status: 'rascunho', sujo: false, criado: new Date().toISOString(), atualizado: new Date().toISOString(), enviado: '' };
 }
 async function novoRelatorio(silencioso) {
   await salvarAgora();
   REL = relVazio(); FOTOS = []; preencher(); await dbPut('rel', REL); await dbPut('meta', REL.uuid, 'atual');
   if (!silencioso) { ir('form'); toast('Novo relatório.'); }
+}
+const SEMSUB = '__sem__';
+function montarSub(sig, atual) {
+  const ss = $('#f-sub'); ss.innerHTML = ''; ss.add(new Option('(sem sub-frente)', SEMSUB));
+  const l = subsDe(sig); if (atual && !l.includes(atual)) l.push(atual);
+  l.forEach(x => ss.add(new Option(x, x))); ss.add(new Option('➕ Nova sub-frente…', NOVO));
+  ss.value = atual || SEMSUB; $('#f-sub-novo-l').hidden = true; $('#f-sub-novo').value = '';
+}
+function montarSugestoes() {
+  $('#dl-eng').innerHTML = (LISTA.engs || []).map(n => `<option value="${n.replace(/"/g, '&quot;')}">`).join('');
 }
 function preencherFrentes() {
   const sf = $('#f-frente'); sf.innerHTML = '';
@@ -134,7 +146,7 @@ function preencherFrentes() {
 function preencher() {
   preencherFrentes();
   $('#f-frente').value = REL.sigla; $('#f-turno').value = REL.turno; $('#f-data').value = REL.data; $('#f-tec').value = REL.tecnico;
-  $('#f-equipe').value = REL.equipe; $('#f-ativ').value = REL.ativ;
+  $('#f-equipe').value = REL.equipe; $('#f-ativ').value = REL.ativ; $('#f-eng').value = REL.eng || ''; $('#f-enc').value = REL.enc || ''; montarSub(REL.sigla, REL.sub); montarSugestoes();
   $('#f-nc-on').checked = REL.nc.on; $('#nc-campos').hidden = !REL.nc.on;
   $('#f-nc-titulo').value = REL.nc.titulo; $('#f-nc-fato').value = REL.nc.fato; $('#f-nc-trat').value = REL.nc.trat; $('#f-nc-ok').checked = REL.nc.ok;
   const av = $('#aviso-edicao');
@@ -143,9 +155,10 @@ function preencher() {
 }
 function coletar() {
   REL.sigla = $('#f-frente').value; REL.turno = $('#f-turno').value; REL.data = $('#f-data').value; REL.tecnico = $('#f-tec').value;
-  REL.equipe = $('#f-equipe').value; REL.ativ = $('#f-ativ').value;
+  REL.equipe = $('#f-equipe').value; REL.ativ = $('#f-ativ').value; REL.eng = $('#f-eng').value.trim(); REL.enc = $('#f-enc').value;
+  { const v = $('#f-sub').value; REL.sub = v === NOVO ? $('#f-sub-novo').value.trim() : (v === SEMSUB ? '' : v); }
   REL.nc = { on: $('#f-nc-on').checked, titulo: $('#f-nc-titulo').value, fato: $('#f-nc-fato').value, trat: $('#f-nc-trat').value, ok: $('#f-nc-ok').checked };
-  REL.fotos = FOTOS.map(f => ({ id: f.id, cat: f.cat, post: f.post }));
+  REL.fotos = FOTOS.map(f => ({ id: f.id, cat: f.cat, post: f.post, leg: f.leg || '' }));
   REL.atualizado = new Date().toISOString(); if (REL.status === 'gerado') REL.sujo = true;
 }
 let _t = null;
@@ -190,19 +203,36 @@ async function decodificar(file) {
   for (const t of tent) { try { const r = await t(); if ((r.width || r.naturalWidth) > 0) return r; } catch (e) { ult = e; } }
   throw ult || new Error('formato não suportado');
 }
-async function redimensionar(src, maxLado, q) {
+function carimbar(ctx, W, H, logo, linha1, linha2) {
+  const m = Math.max(W, H), bh = Math.round(m * 0.075), pad = Math.round(bh * 0.18);
+  ctx.save(); ctx.fillStyle = 'rgba(0,69,123,0.82)'; ctx.fillRect(0, H - bh, W, bh);
+  const lh = bh - 2 * pad, lw = logo.width * lh / logo.height, px = pad;
+  ctx.fillStyle = '#fff'; rr(ctx, px, H - bh + pad * 0.6, lw + pad, bh - pad * 1.2, pad * 0.6); ctx.fill(); ctx.drawImage(logo, px + pad / 2, H - bh + pad, lw, lh);
+  const x0 = px + lw + pad * 2.4, fs = Math.round(bh * 0.30); ctx.textBaseline = 'top'; ctx.fillStyle = '#fff';
+  let f1 = fs; ctx.font = fnt('b', f1); while (ctx.measureText(linha1).width > W - x0 - pad && f1 > 10) { f1--; ctx.font = fnt('b', f1); }
+  ctx.fillText(linha1, x0, H - bh + pad * 0.9); ctx.font = fnt('sb', Math.round(fs * 0.95)); ctx.fillText(linha2, x0, H - bh + pad * 0.9 + f1 * 1.25);
+  ctx.restore();
+}
+async function redimensionar(src, maxLado, q, carimbo) {
   const w0 = src.width || src.naturalWidth, h0 = src.height || src.naturalHeight, k = Math.min(1, maxLado / Math.max(w0, h0));
   const c = document.createElement('canvas'); c.width = Math.round(w0 * k); c.height = Math.round(h0 * k);
-  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  { const cx = c.getContext('2d'); cx.drawImage(src, 0, 0, c.width, c.height); if (carimbo) carimbar(cx, c.width, c.height, carimbo.logo, carimbo.l1, carimbo.l2); }
   return { blob: await canvasBlob(c, 'image/jpeg', q), w: c.width, h: c.height };
 }
-async function adicionarFotos(files) {
-  files = [...files]; let i = 0, ok = 0, semArmaz = false; const erros = [];
+async function adicionarFotos(files, opc = {}) {
+  files = [...files]; coletar();
+  const f0 = frenteDe(REL.sigla) || { nome: REL.sigla }; let logoSt = null; const cargas = [];
+  if (opc.camera || $('#f-carimbo-gal').checked) { try { await carregarFontes(); logoSt = await carregarImg('assets/logo_apia.png'); } catch (e) { console.error(e); } } let i = 0, ok = 0, semArmaz = false; const erros = [];
   for (const f of files) {
     i++; toast(`Processando foto ${i}/${files.length}…`, 15000);
     try {
       const bmp = await decodificar(f);
-      const main = await redimensionar(bmp, 1600, 0.85), th = await redimensionar(bmp, 360, 0.72);
+      let car = null;
+      if (logoSt && (opc.camera || $('#f-carimbo-gal').checked)) {
+        const d = opc.camera ? new Date() : new Date(f.lastModified || Date.now()), p2 = n => String(n).padStart(2, '0');
+        car = { logo: logoSt, l1: f0.nome + (REL.sub ? ' / ' + REL.sub : ''), l2: `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()}  ${p2(d.getHours())}:${p2(d.getMinutes())}` };
+      }
+      const main = await redimensionar(bmp, 1600, 0.85, car), th = await redimensionar(bmp, 360, 0.72, car);
       if (bmp.close) bmp.close();
       if (!main.blob || !th.blob) throw new Error('não consegui gerar a miniatura');
       const id = uuid();
@@ -265,7 +295,7 @@ function atualizarLB() {
   $('#lb-info').textContent = `Foto ${LB.i + 1} de ${FOTOS.length} · toque para ampliar`;
   const b = $('#lb-star'); b.classList.toggle('on', f.post > 0);
   b.textContent = f.post > 0 ? `★ No post (nº ${f.post}) – toque p/ tirar` : `☆ Usar no post (${postOrdenadas().length}/${MAXP})`;
-  $('#lb-cat').value = f.cat;
+  $('#lb-cat').value = f.cat; $('#lb-leg').value = f.leg || '';
 }
 function fecharLB() { $('#lb').hidden = true; if (LB.url) { URL.revokeObjectURL(LB.url); LB.url = null; } renderFotos(); }
 async function excluirFoto() {
@@ -278,17 +308,17 @@ async function excluirFoto() {
 function montarDados() {
   const f = frenteDe(REL.sigla) || { sigla: REL.sigla, nome: REL.sigla, obra: '-', secoes: [] };
   const grupos = parseAtiv(REL.ativ);
-  const extras = (f.secoes || []).filter(s => grupos.some(g => g.titulo && semAcento(g.titulo).includes(semAcento(s))));
-  const obraLbl = f.nome + (extras.length ? ' / ' + extras.join(' / ') : '') + (REL.turno === 'Noturno' ? ' · Noturno' : '');
-  const equipe = REL.equipe.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  const obraLbl = f.nome + (REL.sub ? ' / ' + REL.sub : '') + (REL.turno === 'Noturno' ? ' · Noturno' : '');
+  const equipe = REL.equipe.split(/\r?\n/).map(x => x.trim()).filter(Boolean), encs = REL.enc.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
   const nc = REL.nc.on && (REL.nc.titulo.trim() || REL.nc.fato.trim()) ? REL.nc : null;
   const ordemCat = { nc: 0, trat: 1, ativ: 2 };
   const fotosOrd = [...FOTOS].sort((a, b) => ordemCat[a.cat] - ordemCat[b.cat]);
-  return { f, grupos, curtos: grupos.map(g => ({ titulo: g.titulo, itens: g.itens.map(i => curto(i)) })), obraLbl, equipe, nc, fotosOrd,
+  return { f, encs, grupos, curtos: grupos.map(g => ({ titulo: g.titulo, itens: g.itens.map(i => curto(i)) })), obraLbl, equipe, nc, fotosOrd,
     obraCampo: (f.obra && f.obra !== '-' ? f.obra + ' – ' : '') + f.nome };
 }
 function legendaTexto(D) {
   const o = [`*${REL.cod} – Report da Qualidade*`, `${D.obraLbl} · ${dataBR(REL.data)} · Téc.: ${REL.tecnico}`];
+  if (REL.eng) o.push(`Eng. responsável: ${REL.eng}`); if (D.encs.length) o.push(`Encarregado(s): ${D.encs.join(', ')}`);
   D.curtos.forEach(g => { if (g.titulo) o.push(`_${g.titulo}_`); g.itens.forEach(i => o.push('• ' + i)); });
   if (D.nc) o.push(`⚠ NC: ${D.nc.titulo.trim() || D.nc.fato.trim().slice(0, 90)}; tratativa ${D.nc.ok ? 'concluída' : 'em andamento'}`);
   o.push(`Relatório fotográfico completo: ${REL.cod}.pdf (no pacote .zip)`);
@@ -330,7 +360,7 @@ function desenharPost(canvas, R, fotos, totalFotos, logo, fs, cols, maxItens) {
     ctx.fillStyle = NAVY; ctx.fillText(vl, xs[i], y + 22);
   });
   y += 66;
-  if (R.equipe.length) { ctx.font = fnt('r', 17); ctx.fillStyle = '#4a6a8a'; quebra(ctx, R.equipe.join(' · '), 948).slice(0, 2).forEach(l => { ctx.fillText(l, 88, y); y += 23; }); }
+  if (R.equipe.length) { ctx.font = fnt('r', 17); ctx.fillStyle = '#4a6a8a'; quebra(ctx, R.equipe.join('  ·  '), 948).slice(0, 3).forEach(l => { ctx.fillText(l, 88, y); y += 23; }); }
   y += 8;
   ctx.font = fnt('xb', 25); const lbw = ctx.measureText('ATIVIDADES EXECUTADAS').width;
   ctx.fillStyle = AZ1; ctx.fillRect(88, y, lbw + 52, 46); ctx.fillStyle = '#fff'; ctx.fillText('ATIVIDADES EXECUTADAS', 110, y + 9); y += 62;
@@ -393,7 +423,7 @@ function desenharPost(canvas, R, fotos, totalFotos, logo, fs, cols, maxItens) {
 }
 async function gerarPostPNG(D, imgs) {
   const logo = await carregarImg('assets/logo_apia.png'), canvas = document.createElement('canvas');
-  const R = { cod: REL.cod, dataBR: dataBR(REL.data), obraLbl: D.obraLbl, obraCampo: D.obraCampo, tec: REL.tecnico, equipe: D.equipe, curtos: D.curtos,
+  const R = { cod: REL.cod, dataBR: dataBR(REL.data), obraLbl: D.obraLbl, obraCampo: D.obraCampo, tec: REL.tecnico, equipe: [...(REL.eng ? ['Eng. resp.: ' + REL.eng] : []), ...(D.encs.length ? ['Encarregado(s): ' + D.encs.join(', ')] : []), ...D.equipe], curtos: D.curtos,
     ocorr: D.nc ? `NC: ${sx((D.nc.titulo.trim() || D.nc.fato.trim().slice(0, 90)).replace(/\.$/, ''))}; tratativa ${D.nc.ok ? 'concluída' : 'em andamento'}` : '' };
   const alvo = imgs.length ? (imgs.length >= 4 ? 450 : 400) : 120; let ok = false;
   for (const [cols, fs] of [[1, 24], [1, 22], [2, 22], [2, 21], [2, 20], [2, 19], [2, 18], [2, 17], [2, 16]]) {
@@ -435,6 +465,8 @@ async function gerarPDF(D, regs) {
     doc.setFont('Fira', 'normal'); doc.setFontSize(9.5); tcol(NAVY); doc.text(doc.splitTextToSize(vl, w - 27), x + 26, yy + 4.7); };
   cel(M, y, 91, 'Obra', D.obraCampo); cel(M + 91, y, 91, 'Empresa', 'Construtora Ápia'); y += 7;
   cel(M, y, 91, 'Técnico', REL.tecnico); cel(M + 91, y, 91, 'Turno', REL.turno); y += 7;
+  const hh = t => Math.max(7, 3.8 * doc.splitTextToSize(t || '-', 64).length + 3.2);
+  { const e = REL.eng || '-', en = D.encs.join(', ') || '-', h2 = Math.max(hh(e), hh(en)); cel(M, y, 91, 'Eng. responsável', e, h2); cel(M + 91, y, 91, 'Encarregado(s)', en, h2); y += h2; }
   if (D.equipe.length) { const ls = doc.splitTextToSize(D.equipe.join('  |  '), W - 27), h = 3.8 * ls.length + 3.2; cel(M, y, W, 'Equipe', D.equipe.join('  |  '), h); y += h; }
   y += 6; ensure(14);
   const tituloSec = t => { ensure(14); fill(AZ1); doc.rect(M, y, 56, 6.5, 'F'); doc.setFont('FiraXBI', 'normal'); doc.setFontSize(9.5); tcol('#FFFFFF'); doc.text(t.toUpperCase(), M + 3, y + 4.6); y += 10; };
@@ -459,11 +491,12 @@ async function gerarPDF(D, regs) {
     const lista = regs.filter(r => r.cat === cat); if (!lista.length) continue;
     ensure(12); doc.setFont('Fira', 'bold'); doc.setFontSize(9.5); tcol(AZ2); doc.text(`${nomesCat[cat]} · ${lista.length} foto(s)`, M, y + 3); y += 6;
     for (let i = 0; i < lista.length; i += 2) {
-      const par = lista.slice(i, i + 2), dims = par.map(r => { const k = Math.min(88 / r.w, 66 / r.h); return [r.w * k, r.h * k]; }), hMax = Math.max(...dims.map(d => d[1]));
+      doc.setFont('Fira', 'normal'); doc.setFontSize(7.5);
+      const par = lista.slice(i, i + 2), dims = par.map(r => { const k = Math.min(88 / r.w, 66 / r.h); return [r.w * k, r.h * k]; }), legs = par.map(r => r.leg ? doc.splitTextToSize(r.leg, 88) : []), hMax = Math.max(...dims.map((d, q) => d[1] + 3.4 * legs[q].length));
       ensure(hMax + 8);
       for (let j = 0; j < par.length; j++) {
         nFoto++; const x = M + j * 94; doc.addImage(par[j].dataUrl, 'JPEG', x, y, dims[j][0], dims[j][1]);
-        doc.setFont('Fira', 'normal'); doc.setFontSize(7.5); tcol('#4A6A8A'); doc.text(`Foto ${String(nFoto).padStart(2, '0')} · ${dataBR(REL.data)}`, x, y + dims[j][1] + 3.5);
+        doc.setFont('Fira', 'normal'); doc.setFontSize(7.5); tcol('#4A6A8A'); doc.text(`Foto ${String(nFoto).padStart(2, '0')} · ${dataBR(REL.data)}`, x, y + dims[j][1] + 3.5); if (legs[j].length) { tcol(NAVY); doc.text(legs[j], x, y + dims[j][1] + 7, { lineHeightFactor: 1.2 }); }
       }
       y += hMax + 7;
     }
@@ -478,7 +511,7 @@ async function gerarPDF(D, regs) {
 async function atribuirCodigo() {
   if (REL.cod) return;
   const todos = await dbAll('rel');
-  const dup = todos.find(r => r.uuid !== REL.uuid && r.cod && r.sigla === REL.sigla && r.data === REL.data && r.turno === REL.turno);
+  const dup = todos.find(r => r.uuid !== REL.uuid && r.cod && r.sigla === REL.sigla && r.data === REL.data && r.turno === REL.turno && (r.sub || '') === (REL.sub || ''));
   if (dup && confirm(`Já existe o relatório ${dup.cod} desta frente, data e turno.\nOK = abrir esse relatório para editar (recomendado)\nCancelar = criar um novo mesmo assim`)) { await abrirRelatorio(dup.uuid); throw new Error('aberto-existente'); }
   const c = ((await dbGet('meta', 'cont_' + REL.sigla)) || 0) + 1; await dbPut('meta', c, 'cont_' + REL.sigla); REL.cod = `${REL.sigla}_${pad3(c)}`;
 }
@@ -491,16 +524,20 @@ async function gerar() {
   if (FOTOS.length && !postOrdenadas().length && !confirm('Nenhuma foto escolhida (★) para o post. Gerar sem fotos no post?')) return;
   const btn = $('#b-gerar'); btn.disabled = true; btn.textContent = 'Gerando…';
   try {
+    { const L = (await dbGet('meta', 'lista')) || { tecnicos: [], frentes: [] }; L.subs = L.subs || {}; L.engs = L.engs || []; L.encs = L.encs || [];
+      if (REL.sub && !subsDe(REL.sigla).includes(REL.sub)) (L.subs[REL.sigla] = L.subs[REL.sigla] || []).push(REL.sub);
+      if (REL.eng && !L.engs.includes(REL.eng)) L.engs.push(REL.eng);
+      await dbPut('meta', L, 'lista'); await mesclarListas(); }
     await atribuirCodigo(); await carregarFontes(); REL.versao++;
     const D = montarDados();
     const regs = []; // todas as fotos, em ordem de relatório
-    for (const f of D.fotosOrd) { const r = await fotoGet(REL.uuid + '/' + f.id); regs.push({ id: f.id, cat: f.cat, blob: r.main, w: r.w, h: r.h, dataUrl: await lerBlobDataURL(r.main) }); }
+    for (const f of D.fotosOrd) { const r = await fotoGet(REL.uuid + '/' + f.id); regs.push({ id: f.id, cat: f.cat, leg: f.leg || '', blob: r.main, w: r.w, h: r.h, dataUrl: await lerBlobDataURL(r.main) }); }
     const imgsPost = []; for (const f of postOrdenadas()) { const r = regs.find(x => x.id === f.id); imgsPost.push(await createImageBitmap(r.blob)); }
     const png = await gerarPostPNG(D, imgsPost); imgsPost.forEach(b => b.close && b.close());
     const pdf = await gerarPDF(D, regs), leg = legendaTexto(D);
     const pkg = { versao: 1, app: APP_VERSAO, uuid: REL.uuid, codigo: REL.cod, sigla: REL.sigla, frente: D.f.nome, obra_lbl: D.obraLbl, obra: D.f.obra, data: REL.data, turno: REL.turno, tecnico: REL.tecnico,
-      equipe: D.equipe, grupos: D.grupos, ocorrencia: D.nc ? { titulo: D.nc.titulo.trim(), fato: D.nc.fato.trim(), tratativa: D.nc.trat.trim(), concluida: !!D.nc.ok } : null,
-      fotos: regs.map((r, i) => ({ arquivo: `fotos/foto_${String(i + 1).padStart(2, '0')}.jpg`, cat: r.cat, post: (FOTOS.find(f => f.id === r.id) || {}).post || 0 })),
+      subfrente: REL.sub, engenheiro: REL.eng, encarregados: D.encs, equipe: D.equipe, grupos: D.grupos, ocorrencia: D.nc ? { titulo: D.nc.titulo.trim(), fato: D.nc.fato.trim(), tratativa: D.nc.trat.trim(), concluida: !!D.nc.ok } : null,
+      fotos: regs.map((r, i) => ({ arquivo: `fotos/foto_${String(i + 1).padStart(2, '0')}.jpg`, cat: r.cat, leg: r.leg, post: (FOTOS.find(f => f.id === r.id) || {}).post || 0 })),
       versao_relatorio: REL.versao, gerado_em: new Date().toISOString() };
     const zip = new JSZip(); zip.file('relatorio.json', JSON.stringify(pkg, null, 1)); zip.file(`${REL.cod}.pdf`, pdf); zip.file(`${REL.cod}_post.png`, png); zip.file(`${REL.cod}_legenda.txt`, leg);
     regs.forEach((r, i) => zip.file(`fotos/foto_${String(i + 1).padStart(2, '0')}.jpg`, r.blob));
@@ -539,7 +576,7 @@ async function listarHist() {
 }
 async function abrirRelatorio(id) {
   await salvarAgora(); const r = await dbGet('rel', id); if (!r) return; REL = r; FOTOS = [];
-  for (const f of REL.fotos) { const reg = await fotoGet(REL.uuid + '/' + f.id); if (reg) FOTOS.push({ id: f.id, cat: f.cat, post: f.post, thumbUrl: blobParaURL(reg.thumb), w: reg.w, h: reg.h }); }
+  for (const f of REL.fotos) { const reg = await fotoGet(REL.uuid + '/' + f.id); if (reg) FOTOS.push({ id: f.id, cat: f.cat, post: f.post, leg: f.leg || '', thumbUrl: blobParaURL(reg.thumb), w: reg.w, h: reg.h }); }
   await dbPut('meta', REL.uuid, 'atual'); preencher(); ir('form');
 }
 
@@ -548,7 +585,7 @@ async function iniciar() {
   await carregarConfig(); await mesclarListas(); PERFIL = await dbGet('meta', 'perfil');
   document.querySelectorAll('#abas button').forEach(b => b.onclick = () => { if (b.dataset.v === 'form' && !PERFIL) { toast('Defina o perfil primeiro.'); return ir('perfil'); } salvarAgora(); ir(b.dataset.v); });
   $('#p-salvar').onclick = salvarPerfil;
-  ['f-frente', 'f-turno', 'f-data', 'f-equipe', 'f-ativ', 'f-nc-titulo', 'f-nc-fato', 'f-nc-trat', 'f-nc-ok'].forEach(i => $('#' + i).addEventListener('input', () => { if (i === 'f-ativ') verAtiv(); agendarSalvar(); }));
+  ['f-turno', 'f-data', 'f-equipe', 'f-ativ', 'f-nc-titulo', 'f-nc-fato', 'f-nc-trat', 'f-nc-ok'].forEach(i => $('#' + i).addEventListener('input', () => { if (i === 'f-ativ') verAtiv(); agendarSalvar(); }));
   $('#f-nc-on').onchange = () => { $('#nc-campos').hidden = !$('#f-nc-on').checked; agendarSalvar(); };
   $('#f-fotos').onchange = async e => { if (e.target.files.length) { await adicionarFotos(e.target.files); e.target.value = ''; } };
   $('#b-gerar').onclick = gerar; $('#b-voltar').onclick = () => ir('form'); $('#b-novo').onclick = () => novoRelatorio(); $('#b-novo2').onclick = () => novoRelatorio();
@@ -559,7 +596,13 @@ async function iniciar() {
   $('#lb-cena').onclick = () => $('#lb-cena').classList.toggle('zoom');
   $('#lb-star').onclick = () => { alternarPost(FOTOS[LB.i].id); atualizarLB(); };
   $('#lb-cat').onchange = () => { FOTOS[LB.i].cat = $('#lb-cat').value; agendarSalvar(); };
-  $('#lb-del').onclick = excluirFoto;
+  $('#lb-del').onclick = excluirFoto; $('#lb-leg').oninput = () => { FOTOS[LB.i].leg = $('#lb-leg').value; agendarSalvar(); };
+  $('#f-cam').onchange = async e => { if (e.target.files.length) { await adicionarFotos(e.target.files, { camera: true }); e.target.value = ''; } };
+  $('#f-sub').onchange = () => { $('#f-sub-novo-l').hidden = $('#f-sub').value !== NOVO; agendarSalvar(); }; $('#f-sub-novo').oninput = agendarSalvar; $('#f-eng').oninput = agendarSalvar; $('#f-enc').oninput = agendarSalvar;
+  $('#f-frente').addEventListener('change', () => { montarSub($('#f-frente').value, ''); agendarSalvar(); });
+  { const zona = $('#v-form'); ['dragover', 'dragenter'].forEach(ev => zona.addEventListener(ev, e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); $('#galeria').classList.add('arrastando'); } }));
+    ['dragleave', 'drop'].forEach(ev => zona.addEventListener(ev, () => $('#galeria').classList.remove('arrastando')));
+    zona.addEventListener('drop', e => { if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); adicionarFotos([...e.dataTransfer.files].filter(f => /^image\//.test(f.type) || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name))); } }); }
   const rede = () => { const e = $('#status-rede'); e.classList.toggle('off', !navigator.onLine); e.title = navigator.onLine ? 'Online (funciona offline também)' : 'Offline – tudo continua funcionando'; };
   addEventListener('online', rede); addEventListener('offline', rede); rede();
   montarPerfil();
